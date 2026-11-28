@@ -43,7 +43,12 @@ Verify package checksums before use.
 Perform physical hardware validation using the
 included VALIDATION_CHECKLIST.md.
 
-Record measurements, deviations and test evidence.
+Record measurements, deviations and test evidence in
+`documentation/Development/HARDWARE_VALIDATION_RECORD.md` (one copy per
+board/target) and attach evidence. Define objective acceptance criteria and
+instrumentation before starting physical measurements. Automated regression
+tests run during PR CI and candidate creation; release-verifier regression
+tests exercise the approval and archive-integrity gates.
 
 A candidate must not be represented as an
 approved release before maintainer approval.
@@ -60,8 +65,10 @@ Official release publication requires:
 - An immutable Git tag identifying the source.
 - Publication of the approved candidate artifacts.
 
-Official release automation will be implemented
-in the next development phase.
+The Official Release workflow is implemented and creates an annotated tag and
+**draft** GitHub release only after verifying the exact approved candidate.
+The publication pipeline itself has not yet been qualified end-to-end on an
+approved hardware-tested candidate. A draft release is not a stable public release.
 
 ## 6. Traceability
 
