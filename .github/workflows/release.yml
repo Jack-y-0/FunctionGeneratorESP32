@@ -149,10 +149,13 @@ jobs:
 
           archives=(candidate/*.zip)
           test "${#archives[@]}" -eq 1
+          (cd candidate && sha256sum -c "$(basename "${archives[0]}").sha256")
 
           APPROVAL="documentation/Releases/v$VERSION/APPROVAL.json"
 
-          test -f "$APPROVAL"
+          if [ "$RELEASE_MODE" = "reviewed" ]; then
+            test -f "$APPROVAL"
+          fi
 
           if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
             python3 firmware/scripts/verify_release.py \
@@ -253,6 +256,17 @@ jobs:
               + candidate_notes
           )
 
+          if os.environ["RELEASE_MODE"] == "maintainer-prototype":
+              text = (
+                  "**PROTOTYPE / ENGINEERING-LAB USE ONLY.** "
+                  "This release was authorized by the repository maintainer, "
+                  "without independent hardware qualification or independent "
+                  "licensing review. It is not a medical device or a safety "
+                  "certification. Source provenance remains the "
+                  "maintainer's responsibility.\\n\\n"
+                  + text
+              )
+
           Path("official-release-notes.md").write_text(text)
           PY
 
@@ -261,8 +275,6 @@ jobs:
           ARCHIVE: ${{ steps.verification.outputs.archive }}
         run: |
           set -euo pipefail
-
-          APPROVAL="documentation/Releases/v$VERSION/APPROVAL.json"
 
           gh release create "v$VERSION" \
             "$ARCHIVE" \
