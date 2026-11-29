@@ -11,6 +11,7 @@ and the Keep a Changelog convention.
 ### Added
 
 ### Changed
+- legal: add AGPL-3.0 license text and document provenance gate ([#51](https://github.com/nk25719/FunctionGeneratorESP32/pull/51)) — @nk25719 — NONE <!-- pr:51 -->
 - docs(release): prepare v0.0.10 release notes without publishing ([#50](https://github.com/nk25719/FunctionGeneratorESP32/pull/50)) — @nk25719 — NONE <!-- pr:50 -->
 - docs(governance): specify branch protections and licensing approval gates ([#49](https://github.com/nk25719/FunctionGeneratorESP32/pull/49)) — @nk25719 — NONE <!-- pr:49 -->
 - docs(release): establish hardware qualification evidence and clarify release lifecycle ([#48](https://github.com/nk25719/FunctionGeneratorESP32/pull/48)) — @nk25719 — NONE <!-- pr:48 -->
