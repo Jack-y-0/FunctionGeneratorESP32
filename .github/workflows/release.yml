@@ -19,6 +19,20 @@ on:
         default: '1'
         type: string
 
+      release_mode:
+        description: 'Approval mode'
+        type: choice
+        required: true
+        default: maintainer-prototype
+        options:
+          - maintainer-prototype
+          - reviewed
+
+      maintainer_confirmation:
+        description: 'Type RELEASE_PROTOTYPE to accept sole-maintainer release responsibility'
+        required: true
+        type: string
+
 permissions:
   contents: read
   actions: read
@@ -32,8 +46,6 @@ jobs:
     name: Verify and prepare official release
     runs-on: ubuntu-latest
 
-    environment: production-release
-
     permissions:
       contents: write
       actions: read
@@ -43,6 +55,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       RUN_ID: ${{ inputs.candidate_run_id }}
       ATTEMPT: ${{ inputs.candidate_attempt }}
+      RELEASE_MODE: ${{ inputs.release_mode }}
+      MAINTAINER_CONFIRMATION: ${{ inputs.maintainer_confirmation }}
 
     steps:
       - name: Require main branch
@@ -76,6 +90,18 @@ jobs:
                   os.environ[name]
               )
           PY
+
+      - name: Require explicit maintainer attestation
+        run: |
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            test "$MAINTAINER_CONFIRMATION" = "RELEASE_PROTOTYPE" || {
+              echo "Type RELEASE_PROTOTYPE to authorize an unqualified prototype release."
+              exit 1
+            }
+          elif [ "$RELEASE_MODE" != "reviewed" ]; then
+            echo "Invalid release mode"
+            exit 1
+          fi
 
       - name: Verify candidate workflow
         run: |
@@ -123,18 +149,31 @@ jobs:
 
           archives=(candidate/*.zip)
           test "${#archives[@]}" -eq 1
+          (cd candidate && sha256sum -c "$(basename "${archives[0]}").sha256")
 
           APPROVAL="documentation/Releases/v$VERSION/APPROVAL.json"
 
-          test -f "$APPROVAL"
+          if [ "$RELEASE_MODE" = "reviewed" ]; then
+            test -f "$APPROVAL"
+          fi
 
-          python3 firmware/scripts/verify_release.py \
-            --archive "${archives[0]}" \
-            --approval "$APPROVAL" \
-            --version "$VERSION" \
-            --run-id "$RUN_ID" \
-            --attempt "$ATTEMPT" \
-            > verified-release.json
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --maintainer-attestation \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          else
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --approval "$APPROVAL" \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          fi
 
           COMMIT="$(python3 -c \
             'import json; print(json.load(open("verified-release.json"))["source_commit"])')"
@@ -217,6 +256,17 @@ jobs:
               + candidate_notes
           )
 
+          if os.environ["RELEASE_MODE"] == "maintainer-prototype":
+              text = (
+                  "**PROTOTYPE / ENGINEERING-LAB USE ONLY.** "
+                  "This release was authorized by the repository maintainer, "
+                  "without independent hardware qualification or independent "
+                  "licensing review. It is not a medical device or a safety "
+                  "certification. Source provenance remains the "
+                  "maintainer's responsibility.\n\n"
+                  + text
+              )
+
           Path("official-release-notes.md").write_text(text)
           PY
 
@@ -226,11 +276,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          APPROVAL="documentation/Releases/v$VERSION/APPROVAL.json"
-
           gh release create "v$VERSION" \
             "$ARCHIVE" \
-            "$APPROVAL" \
             verified-release.json \
             --verify-tag \
             --draft \

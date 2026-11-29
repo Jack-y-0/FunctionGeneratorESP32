@@ -60,14 +60,52 @@ The responsible copyright holder(s) or authorized project maintainers must:
 Do not borrow Krake's AGPL license, invent permission, or label the existing
 unlicensed v0.0.10-rc.1 archive as an approved public release.
 
+## Maintainer-attested prototype release option
+
+For this sole-maintainer fork, an **independent written approval document is
+not mandatory** for publishing an explicitly labeled **engineering-lab
+prototype**. The maintainer chooses the GNU AGPL v3 license for work they
+control and accepts responsibility for determining rights in inherited or
+third-party code. This option does not establish independent copyright clearance.
+
+The `Official Release` workflow supports
+`release_mode=maintainer-prototype` with the exact confirmation
+`RELEASE_PROTOTYPE`. This is an explicit GitHub workflow-dispatch decision
+logged by GitHub (not a signed approval document). It checks the candidate's
+workflow provenance, matching source commit and VERSION, packaged nonempty
+LICENSE, outer ZIP checksum, manifest, internal SHA256 entries and file
+inventory. It **does not** certify physical hardware performance or independent
+license review, and the notes state those limitations prominently.
+
+The reviewed route remains available with `release_mode=reviewed` and a
+fully supported `APPROVAL.json`. No synthetic `passed` values are permitted.
+
+This workflow creates a **draft**. The maintainer must inspect its notes and
+assets and publish it separately. Public distribution still requires actual
+rights to the code; choosing an AGPL license file does not override rights
+belonging to others.
+
+### Publishing the maintainer-attested prototype
+
+1. Use a successful **license-containing candidate** built from `main`.
+2. Dispatch `Official Release` on `main` with version `0.0.10`,
+   that candidate's run ID and attempt, mode `maintainer-prototype`, and
+   confirmation `RELEASE_PROTOTYPE`.
+3. Confirm the resulting tag points to the candidate source SHA and the
+   attached ZIP passes checksum verification.
+4. Inspect and manually publish the draft, which must retain the
+   prototype-only disclaimer and not claim hardware qualification.
+5. Do not clear any pending qualification fields simply to release.
+
 ## Release authority and qualifications
 
-- The `production-release` environment should have authorized reviewer(s),
-  prevention of self-approval where supported, and `main` branch restrictions.
+- The reviewed release mode may require authorized independent reviewers.
+  Maintainer-attested prototype mode instead requires explicit dispatch acknowledgment; it does not claim independent review.
 - Hardware test evidence is required per supported board/firmware target.
 - Quantitative test acceptance criteria must be approved before measurements.
-- The `APPROVAL.json` record remains pending until hardware validation,
-  documentation review, licensing and authorized approval actually pass.
+- Keep `APPROVAL.json` pending unless hardware validation, documentation review,
+  license review and an authorized reviewer actually pass. The prototype mode
+  deliberately uses a separate integrity-only verification result.
 - The Official Release workflow may tag the approved source and create a
   **draft** release; publishing that draft remains a separate decision.
 - Do not test the positive official-release path using fabricated approval
@@ -77,7 +115,7 @@ unlicensed v0.0.10-rc.1 archive as an approved public release.
 
 - CI, candidate packaging and checksums: validated previously.
 - Strict main branch protection: NOT VERIFIED / NOT CONFIGURED HERE.
-- Authorized license: NOT CONFIRMED.
+- The fork maintainer selected AGPL-3.0; independent third-party provenance review is not established.
 - Hardware qualification: PENDING.
 - Approved production release: NONE.
 
