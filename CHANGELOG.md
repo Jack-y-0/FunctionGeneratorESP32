@@ -11,6 +11,7 @@ and the Keep a Changelog convention.
 ### Added
 
 ### Changed
+- docs(release): prepare v0.0.10 release notes without publishing ([#50](https://github.com/nk25719/FunctionGeneratorESP32/pull/50)) — @nk25719 — NONE <!-- pr:50 -->
 - docs(governance): specify branch protections and licensing approval gates ([#49](https://github.com/nk25719/FunctionGeneratorESP32/pull/49)) — @nk25719 — NONE <!-- pr:49 -->
 - docs(release): establish hardware qualification evidence and clarify release lifecycle ([#48](https://github.com/nk25719/FunctionGeneratorESP32/pull/48)) — @nk25719 — NONE <!-- pr:48 -->
 - ci: upgrade GitHub Actions to Node 24 compatible majors ([#46](https://github.com/nk25719/FunctionGeneratorESP32/pull/46)) — @nk25719 — NONE <!-- pr:46 -->
