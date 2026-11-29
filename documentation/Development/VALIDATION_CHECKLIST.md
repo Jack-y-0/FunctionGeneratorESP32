@@ -43,6 +43,11 @@
 Record measurement equipment, test conditions,
 expected results, measured results and deviations.
 
+Use `HARDWARE_VALIDATION_RECORD.md` to capture one detailed record per
+board/target, including instrument identifiers, acceptance criteria, pass/fail
+results, deviations and links to evidence. A test without defined limits or
+measurement evidence is pending, not passed.
+
 Unsupported features must be marked N/A with justification.
 
 ## Approval
