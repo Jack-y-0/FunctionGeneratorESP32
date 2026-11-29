@@ -11,6 +11,7 @@ and the Keep a Changelog convention.
 ### Added
 
 ### Changed
+- release: support maintainer-authorized prototype publication without separate written approval ([#53](https://github.com/nk25719/FunctionGeneratorESP32/pull/53)) — @nk25719 — NONE <!-- pr:53 -->
 - ci: eliminate duplicated Python and web regression workflow ([#52](https://github.com/nk25719/FunctionGeneratorESP32/pull/52)) — @nk25719 — NONE <!-- pr:52 -->
 - legal: add AGPL-3.0 license text and document provenance gate ([#51](https://github.com/nk25719/FunctionGeneratorESP32/pull/51)) — @nk25719 — NONE <!-- pr:51 -->
 - docs(release): prepare v0.0.10 release notes without publishing ([#50](https://github.com/nk25719/FunctionGeneratorESP32/pull/50)) — @nk25719 — NONE <!-- pr:50 -->
