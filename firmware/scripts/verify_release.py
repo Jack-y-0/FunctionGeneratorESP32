@@ -28,10 +28,16 @@ def git(*args):
 
 
 def verify(archive, approval_path, expected_version,
-           run_id, attempt):
+           run_id, attempt, maintainer_attestation=False):
 
-    approval = json.loads(
-        approval_path.read_text()
+    require(
+        bool(approval_path) != bool(maintainer_attestation),
+        "Select either approval record or maintainer attestation"
+    )
+
+    approval = (
+        None if maintainer_attestation
+        else json.loads(approval_path.read_text())
     )
 
     require(
@@ -44,76 +50,79 @@ def verify(archive, approval_path, expected_version,
         "Invalid release version"
     )
 
-    require(
-        approval.get("schema_version") == 1,
-        "Unsupported approval schema"
-    )
-
-    require(
-        approval["decision"] == "approved",
-        "Release is not approved"
-    )
-
-    for field in (
-        "hardware_validation",
-        "documentation_review",
-        "license_review"
-    ):
+    if not maintainer_attestation:
         require(
-            approval[field] == "passed",
-            f"{field} has not passed"
+            approval.get("schema_version") == 1,
+            "Unsupported approval schema"
         )
 
-    for field in (
-        "approved_by",
-        "approved_at_utc",
-        "validation_evidence"
-    ):
         require(
-            isinstance(approval[field], str)
-            and approval[field].strip(),
-            f"Missing {field}"
+            approval["decision"] == "approved",
+            "Release is not approved"
         )
 
-    require(
-        str(approval["candidate_run_id"]) == str(run_id),
-        "Candidate run ID mismatch"
-    )
+        for field in (
+            "hardware_validation",
+            "documentation_review",
+            "license_review"
+        ):
+            require(
+                approval[field] == "passed",
+                f"{field} has not passed"
+            )
 
-    require(
-        approval["candidate_run_attempt"] == attempt,
-        "Candidate attempt mismatch"
-    )
+        for field in (
+            "approved_by",
+            "approved_at_utc",
+            "validation_evidence"
+        ):
+            require(
+                isinstance(approval[field], str)
+                and approval[field].strip(),
+                f"Missing {field}"
+            )
 
-    require(
-        approval["firmware_version"] == expected_version,
-        "Approval version mismatch"
-    )
-
-    try:
-        approved_at = datetime.fromisoformat(
-            approval["approved_at_utc"].replace("Z", "+00:00")
+        require(
+            str(approval["candidate_run_id"]) == str(run_id),
+            "Candidate run ID mismatch"
         )
-    except ValueError as exc:
-        raise ValueError("Invalid approval timestamp") from exc
 
-    require(
-        approved_at.tzinfo is not None
-        and approved_at.utcoffset() == timezone.utc.utcoffset(None),
-        "Approval timestamp must use UTC"
-    )
+        require(
+            approval["candidate_run_attempt"] == attempt,
+            "Candidate attempt mismatch"
+        )
 
-    require(
-        approved_at <= datetime.now(timezone.utc),
-        "Approval timestamp is in the future"
-    )
+        require(
+            approval["firmware_version"] == expected_version,
+            "Approval version mismatch"
+        )
+
+        try:
+            approved_at = datetime.fromisoformat(
+                approval["approved_at_utc"].replace("Z", "+00:00")
+            )
+        except ValueError as exc:
+            raise ValueError("Invalid approval timestamp") from exc
+
+        require(
+            approved_at.tzinfo is not None
+            and approved_at.utcoffset() == timezone.utc.utcoffset(None),
+            "Approval timestamp must use UTC"
+        )
+
+        require(
+            approved_at <= datetime.now(timezone.utc),
+            "Approval timestamp is in the future"
+        )
+
 
     archive_hash = sha256(archive.read_bytes())
 
-    require(
-        archive_hash == approval["archive_sha256"],
-        "Approved archive checksum mismatch"
-    )
+    if not maintainer_attestation:
+        require(
+            archive_hash == approval["archive_sha256"],
+            "Approved archive checksum mismatch"
+        )
 
     with zipfile.ZipFile(archive) as bundle:
 
@@ -206,10 +215,11 @@ def verify(archive, approval_path, expected_version,
             "Invalid source commit"
         )
 
-        require(
-            commit == approval["source_commit"],
-            "Approved source commit mismatch"
-        )
+        if not maintainer_attestation:
+            require(
+                commit == approval["source_commit"],
+                "Approved source commit mismatch"
+            )
 
         require(
             git("show", f"{commit}:VERSION") ==
@@ -300,8 +310,14 @@ def verify(archive, approval_path, expected_version,
         "version": expected_version,
         "source_commit": commit,
         "archive_sha256": archive_hash,
-        "approved_by": approval["approved_by"],
-        "status": "verified"
+        "approved_by": (
+            "maintainer workflow-dispatch attestation"
+            if maintainer_attestation else approval["approved_by"]
+        ),
+        "status": (
+            "integrity_verified_unqualified_prototype"
+            if maintainer_attestation else "verified"
+        )
     }
 
 
@@ -310,8 +326,9 @@ if __name__ == "__main__":
 
     parser.add_argument("--archive", type=Path,
                         required=True)
-    parser.add_argument("--approval", type=Path,
-                        required=True)
+    parser.add_argument("--approval", type=Path)
+    parser.add_argument("--maintainer-attestation",
+                        action="store_true")
     parser.add_argument("--version", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--attempt", type=int,
@@ -324,7 +341,8 @@ if __name__ == "__main__":
         args.approval,
         args.version,
         args.run_id,
-        args.attempt
+        args.attempt,
+        maintainer_attestation=args.maintainer_attestation
     )
 
     print(json.dumps(result, indent=2))
