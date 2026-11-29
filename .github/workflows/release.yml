@@ -190,34 +190,35 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "archive=${archives[0]}" >> "$GITHUB_OUTPUT"
 
-      - name: Create annotated release tag
+      - name: Verify maintainer-created release tag
         env:
           SOURCE_COMMIT: ${{ steps.verification.outputs.commit }}
         run: |
           set -euo pipefail
 
           TAG="v$VERSION"
-
           git fetch --tags origin
 
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag already exists. Review manually."
+          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "Release tag $TAG is not present on the remote."
+            echo "Create the tag from the verified candidate commit using"
+            echo "an authorized human Git credential, then re-run."
+            exit 1
+          fi
+
+          ACTUAL_COMMIT="$(git rev-parse "$TAG^{}")"
+          if [ "$ACTUAL_COMMIT" != "$SOURCE_COMMIT" ]; then
+            echo "Tag $TAG points to $ACTUAL_COMMIT, expected $SOURCE_COMMIT."
+            echo "Do not overwrite or move a published release tag."
             exit 1
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists."
+            echo "A release already exists for $TAG; review it manually."
             exit 1
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git tag -a "$TAG" "$SOURCE_COMMIT" \
-            -m "Approved FunctionGeneratorESP32 $TAG"
-
-          git push origin "refs/tags/$TAG"
+          echo "Release tag $TAG verified at candidate commit $SOURCE_COMMIT."
 
       - name: Prepare release notes
         env:
