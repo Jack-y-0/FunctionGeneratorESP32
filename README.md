@@ -32,3 +32,13 @@ This repository contains the original standalone waveform sketch and the web-con
 The `feature/multichannel-scope` branch targets the classic ESP32 DevKit (`esp32dev`). It combines two independently controlled DAC outputs with six ADC1 analog scope channels and 17 configurable digital PWM edge-capture inputs. The scope view selects ADC or PWM inputs and overlays selected channels on a full-width graph. The generator remains organized as independent DAC channel cards with one preview per channel. Both DAC outputs start disabled after reboot.
 
 See [`firmware/functiongenerator_web/README.md`](firmware/functiongenerator_web/README.md) for the pin lists, sampling behavior, electrical limits, Wi-Fi setup, and upload instructions. The original `.ino` sketches remain standalone examples.
+
+## Licensing
+
+The repository's proposed distribution license is the **GNU Affero General
+Public License, version 3 (AGPL-3.0)**; the full text is in [LICENSE](LICENSE).
+This selection was requested by the fork maintainer. Distribution of any
+inherited third-party contributions under this license remains subject to the
+rights and permissions of their respective copyright holders. Confirm that
+provenance and any additional notices are resolved before publishing release
+binaries. See [release readiness issue #47](https://github.com/nk25719/FunctionGeneratorESP32/issues/47).
