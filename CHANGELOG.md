@@ -26,6 +26,7 @@ and the Keep a Changelog convention.
 ### Removed
 
 ### Fixed
+- fix(release): accept maintainer-created tag for verified candidate ([#54](https://github.com/nk25719/FunctionGeneratorESP32/pull/54)) — @nk25719 — NONE <!-- pr:54 -->
 
 ### Security
 
