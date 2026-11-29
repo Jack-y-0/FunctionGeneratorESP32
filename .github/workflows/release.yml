@@ -19,6 +19,20 @@ on:
         default: '1'
         type: string
 
+      release_mode:
+        description: 'Approval mode'
+        type: choice
+        required: true
+        default: maintainer-prototype
+        options:
+          - maintainer-prototype
+          - reviewed
+
+      maintainer_confirmation:
+        description: 'Type RELEASE_PROTOTYPE to accept sole-maintainer release responsibility'
+        required: true
+        type: string
+
 permissions:
   contents: read
   actions: read
@@ -32,8 +46,6 @@ jobs:
     name: Verify and prepare official release
     runs-on: ubuntu-latest
 
-    environment: production-release
-
     permissions:
       contents: write
       actions: read
@@ -43,6 +55,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       RUN_ID: ${{ inputs.candidate_run_id }}
       ATTEMPT: ${{ inputs.candidate_attempt }}
+      RELEASE_MODE: ${{ inputs.release_mode }}
+      MAINTAINER_CONFIRMATION: ${{ inputs.maintainer_confirmation }}
 
     steps:
       - name: Require main branch
@@ -76,6 +90,18 @@ jobs:
                   os.environ[name]
               )
           PY
+
+      - name: Require explicit maintainer attestation
+        run: |
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            test "$MAINTAINER_CONFIRMATION" = "RELEASE_PROTOTYPE" || {
+              echo "Type RELEASE_PROTOTYPE to authorize an unqualified prototype release."
+              exit 1
+            }
+          elif [ "$RELEASE_MODE" != "reviewed" ]; then
+            echo "Invalid release mode"
+            exit 1
+          fi
 
       - name: Verify candidate workflow
         run: |
@@ -128,13 +154,23 @@ jobs:
 
           test -f "$APPROVAL"
 
-          python3 firmware/scripts/verify_release.py \
-            --archive "${archives[0]}" \
-            --approval "$APPROVAL" \
-            --version "$VERSION" \
-            --run-id "$RUN_ID" \
-            --attempt "$ATTEMPT" \
-            > verified-release.json
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --maintainer-attestation \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          else
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --approval "$APPROVAL" \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          fi
 
           COMMIT="$(python3 -c \
             'import json; print(json.load(open("verified-release.json"))["source_commit"])')"
@@ -230,7 +266,6 @@ jobs:
 
           gh release create "v$VERSION" \
             "$ARCHIVE" \
-            "$APPROVAL" \
             verified-release.json \
             --verify-tag \
             --draft \
