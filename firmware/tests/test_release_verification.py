@@ -355,5 +355,51 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.assert_rejected("Approval timestamp is in the future")
 
 
+    def verify_attested(self):
+        with patch.object(
+            verifier, "git", return_value=self.source_version
+        ), patch.object(
+            verifier.subprocess,
+            "check_output", return_value=self.source_license
+        ):
+            return verifier.verify(
+                self.archive, None, self.VERSION,
+                self.RUN_ID, self.ATTEMPT,
+                maintainer_attestation=True,
+            )
+
+    def test_maintainer_attestation_checks_candidate_integrity(self):
+        self.approval["decision"] = "pending"
+        self.create_archive()
+        result = self.verify_attested()
+        self.assertEqual(
+            result["status"],
+            "integrity_verified_unqualified_prototype",
+        )
+
+    def test_maintainer_attestation_rejects_modified_binary(self):
+        def mutate(payload):
+            payload["firmware/web-esp32dev/firmware.bin"] = b"tampered"
+        self.create_archive(mutate=mutate)
+        with self.assertRaisesRegex(ValueError, "Size mismatch"):
+            self.verify_attested()
+
+    def test_maintainer_attestation_rejects_missing_license(self):
+        self.manifest["license_included"] = False
+        del self.files["LICENSE"]
+        self.create_archive()
+        with self.assertRaisesRegex(ValueError, "Candidate does not include a license"):
+            self.verify_attested()
+
+    def test_maintainer_attestation_rejects_dual_approval_mode(self):
+        self.create_archive()
+        with self.assertRaisesRegex(ValueError, "Select either"):
+            verifier.verify(
+                self.archive, self.approval_path,
+                self.VERSION, self.RUN_ID, self.ATTEMPT,
+                maintainer_attestation=True,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
