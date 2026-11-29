@@ -263,7 +263,7 @@ jobs:
                   "without independent hardware qualification or independent "
                   "licensing review. It is not a medical device or a safety "
                   "certification. Source provenance remains the "
-                  "maintainer's responsibility.\\n\\n"
+                  "maintainer's responsibility.\n\n"
                   + text
               )
 
