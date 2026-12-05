@@ -1,0 +1,286 @@
+name: Official Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Firmware version, e.g. 0.0.10'
+        required: true
+        type: string
+
+      candidate_run_id:
+        description: 'Release Candidate workflow run ID'
+        required: true
+        type: string
+
+      candidate_attempt:
+        description: 'Candidate workflow attempt'
+        required: true
+        default: '1'
+        type: string
+
+      release_mode:
+        description: 'Approval mode'
+        type: choice
+        required: true
+        default: maintainer-prototype
+        options:
+          - maintainer-prototype
+          - reviewed
+
+      maintainer_confirmation:
+        description: 'Type RELEASE_PROTOTYPE to accept sole-maintainer release responsibility'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: official-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and prepare official release
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      actions: read
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.candidate_run_id }}
+      ATTEMPT: ${{ inputs.candidate_attempt }}
+      RELEASE_MODE: ${{ inputs.release_mode }}
+      MAINTAINER_CONFIRMATION: ${{ inputs.maintainer_confirmation }}
+
+    steps:
+      - name: Require main branch
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate inputs
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+
+          assert re.fullmatch(
+              r"(0|[1-9]\d*)\."
+              r"(0|[1-9]\d*)\."
+              r"(0|[1-9]\d*)",
+              os.environ["VERSION"]
+          )
+
+          for name in ("RUN_ID", "ATTEMPT"):
+              assert re.fullmatch(
+                  r"[1-9]\d*",
+                  os.environ[name]
+              )
+          PY
+
+      - name: Require explicit maintainer attestation
+        run: |
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            test "$MAINTAINER_CONFIRMATION" = "RELEASE_PROTOTYPE" || {
+              echo "Type RELEASE_PROTOTYPE to authorize an unqualified prototype release."
+              exit 1
+            }
+          elif [ "$RELEASE_MODE" != "reviewed" ]; then
+            echo "Invalid release mode"
+            exit 1
+          fi
+
+      - name: Verify candidate workflow
+        run: |
+          gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            > candidate-run.json
+
+          python3 - <<'PY'
+          import json
+          import os
+
+          run = json.load(open("candidate-run.json"))
+
+          assert run["path"] == \
+              ".github/workflows/release-candidate.yml"
+
+          assert run["conclusion"] == "success"
+          assert run["head_branch"] == "main"
+
+          assert run["head_repository"]["full_name"] == \
+              os.environ["GITHUB_REPOSITORY"]
+
+          assert run["run_attempt"] == \
+              int(os.environ["ATTEMPT"])
+          PY
+
+      - name: Download approved candidate
+        run: |
+          NUMBER="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '.run_number')"
+
+          mkdir -p candidate
+
+          gh run download "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "release-candidate-$NUMBER-$ATTEMPT" \
+            --dir candidate
+
+      - name: Verify approved archive
+        id: verification
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          archives=(candidate/*.zip)
+          test "${#archives[@]}" -eq 1
+          (cd candidate && sha256sum -c "$(basename "${archives[0]}").sha256")
+
+          APPROVAL="documentation/Releases/v$VERSION/APPROVAL.json"
+
+          if [ "$RELEASE_MODE" = "reviewed" ]; then
+            test -f "$APPROVAL"
+          fi
+
+          if [ "$RELEASE_MODE" = "maintainer-prototype" ]; then
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --maintainer-attestation \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          else
+            python3 firmware/scripts/verify_release.py \
+              --archive "${archives[0]}" \
+              --approval "$APPROVAL" \
+              --version "$VERSION" \
+              --run-id "$RUN_ID" \
+              --attempt "$ATTEMPT" \
+              > verified-release.json
+          fi
+
+          COMMIT="$(python3 -c \
+            'import json; print(json.load(open("verified-release.json"))["source_commit"])')"
+
+          EXPECTED="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '.head_sha')"
+
+          test "$COMMIT" = "$EXPECTED"
+
+          git merge-base --is-ancestor \
+            "$COMMIT" origin/main
+
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "archive=${archives[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify maintainer-created release tag
+        env:
+          SOURCE_COMMIT: ${{ steps.verification.outputs.commit }}
+        run: |
+          set -euo pipefail
+
+          TAG="v$VERSION"
+          git fetch --tags origin
+
+          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "Release tag $TAG is not present on the remote."
+            echo "Create the tag from the verified candidate commit using"
+            echo "an authorized human Git credential, then re-run."
+            exit 1
+          fi
+
+          ACTUAL_COMMIT="$(git rev-parse "$TAG^{}")"
+          if [ "$ACTUAL_COMMIT" != "$SOURCE_COMMIT" ]; then
+            echo "Tag $TAG points to $ACTUAL_COMMIT, expected $SOURCE_COMMIT."
+            echo "Do not overwrite or move a published release tag."
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A release already exists for $TAG; review it manually."
+            exit 1
+          fi
+
+          echo "Release tag $TAG verified at candidate commit $SOURCE_COMMIT."
+
+      - name: Prepare release notes
+        env:
+          SOURCE_COMMIT: ${{ steps.verification.outputs.commit }}
+          ARCHIVE: ${{ steps.verification.outputs.archive }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import zipfile
+
+          from pathlib import Path
+
+          with zipfile.ZipFile(os.environ["ARCHIVE"]) as z:
+              notes = [
+                  n for n in z.namelist()
+                  if n.endswith("/RELEASE_NOTES.md")
+              ]
+
+              assert len(notes) == 1
+
+              candidate_notes = z.read(
+                  notes[0]
+              ).decode()
+
+          result = json.load(
+              open("verified-release.json")
+          )
+
+          text = (
+              f'# FunctionGeneratorESP32 v{result["version"]}\n\n'
+              f'Source commit: `{result["source_commit"]}`\n\n'
+              f'Archive SHA-256: `{result["archive_sha256"]}`\n\n'
+              f'Approved by: {result["approved_by"]}\n\n'
+              '## Original candidate notes\n\n'
+              + candidate_notes
+          )
+
+          if os.environ["RELEASE_MODE"] == "maintainer-prototype":
+              text = (
+                  "**PROTOTYPE / ENGINEERING-LAB USE ONLY.** "
+                  "This release was authorized by the repository maintainer, "
+                  "without independent hardware qualification or independent "
+                  "licensing review. It is not a medical device or a safety "
+                  "certification. Source provenance remains the "
+                  "maintainer's responsibility.\n\n"
+                  + text
+              )
+
+          Path("official-release-notes.md").write_text(text)
+          PY
+
+      - name: Create draft GitHub Release
+        env:
+          ARCHIVE: ${{ steps.verification.outputs.archive }}
+        run: |
+          set -euo pipefail
+
+          gh release create "v$VERSION" \
+            "$ARCHIVE" \
+            verified-release.json \
+            --verify-tag \
+            --draft \
+            --title "FunctionGeneratorESP32 v$VERSION" \
+            --notes-file official-release-notes.md
